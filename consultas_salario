@@ -1,0 +1,111 @@
+13. CONSULTAS SQL PARA VALIDAR
+-----------------------------------------------------------------------------
+Todas son SELECT, no modifican nada. Si DB2 pide el esquema, anteponerlo a la
+tabla. Ninguna trae cliente ni numero de contrato.
+Guardar cada resultado en TRAN_ONILINE como C1.csv, C2.csv, etc.
+
+--- BLOQUE 1: LAS MAS IMPORTANTES ---
+
+C1. Que programas usan UGDTRVE (para ubicar el que la crea)
+    Si no hay permiso sobre SYSIBM, pasar a C2.
+
+SELECT DISTINCT BNAME, DCOLLID, DNAME
+  FROM SYSIBM.SYSPACKDEP
+ WHERE BNAME IN ('UGDTRVE','UGDTRAR')
+ ORDER BY BNAME, DNAME
+  WITH UR;
+
+C2. Que transaccion grabo los registros de UGDTRVE
+    UR7CCTPR deja 'U040'. Otro valor apunta al programa que la crea.
+
+SELECT RVE_NETNAME_UMO, RVE_ESTADO_VEH, RVE_TIPO_VEH, COUNT(*) AS CANTIDAD
+  FROM UGDTRVE
+ GROUP BY RVE_NETNAME_UMO, RVE_ESTADO_VEH, RVE_TIPO_VEH
+ ORDER BY 1, 2, 3
+  WITH UR;
+
+C3. Rangos de LTV cargados (riesgo 7.1)
+    Si salen 70.5000 / 70.5001 el error de escala queda confirmado.
+    Si salen 0.7050 / 0.7051 la tabla esta en razon y no hay error.
+
+SELECT NRA_TIPO_PRODUCTO, NRA_ESTADO, NRA_MONTO_INICIAL, NRA_MONTO_FINAL,
+       NRA_CLAVE_ID, NRA_FECHA_INI, NRA_FECHA_FIN
+  FROM UGDTNRA
+ WHERE NRA_VARIABLE = '12'
+   AND NRA_TIPO_PRODUCTO IN ('V','VV')
+ ORDER BY 1, 2, 3
+  WITH UR;
+
+C4. Salario minimo cargado (debe aparecer el del ano actual y el 2027-01-01)
+
+SELECT ELEMENTO, SUBSTR(RESTO,1,10) AS SMLV
+  FROM UGDTT37
+ WHERE SECCION = '1733'
+   AND ELEMENTO >= '2024'
+ ORDER BY ELEMENTO
+  WITH UR;
+
+--- BLOQUE 2: MODELO DE VEHICULO ---
+
+C5. Que variables tiene hoy vehiculo
+    Interesa si existen 09, 11, 12, 19 y 21. La 90 son los clusters.
+
+SELECT NRA_TIPO_PRODUCTO, NRA_VARIABLE, NRA_ESTADO, COUNT(*) AS CANTIDAD
+  FROM UGDTNRA
+ WHERE NRA_TIPO_PRODUCTO IN ('V','VV')
+ GROUP BY NRA_TIPO_PRODUCTO, NRA_VARIABLE, NRA_ESTADO
+ ORDER BY 1, 2, 3
+  WITH UR;
+
+C6. Valores cargados de las otras 4 variables nuevas
+
+SELECT NRA_TIPO_PRODUCTO, NRA_VARIABLE, NRA_ESTADO, NRA_SEGMENTO,
+       NRA_IND_ESTADO_VEH, NRA_IND_CLIENTE_VIP, NRA_RANGO_RATING,
+       NRA_CLAVE_ID
+  FROM UGDTNRA
+ WHERE NRA_VARIABLE IN ('09','11','19','21')
+   AND NRA_TIPO_PRODUCTO IN ('V','VV')
+ ORDER BY 1, 2, 3
+  WITH UR;
+
+C7. Forma de la clave de los clusters
+    UG7CCNRA siempre arma las posiciones 18-23 con '000000'. Si aqui sale otra
+    cosa en un cluster vigente (VS), ese cluster nunca cruza online.
+
+SELECT NRA_TIPO_PRODUCTO, NRA_ESTADO,
+       SUBSTR(NRA_CLAVE_ID,18,6) AS POS_18_23, COUNT(*) AS CANTIDAD
+  FROM UGDTNRA
+ WHERE NRA_VARIABLE = '90'
+   AND NRA_TIPO_PRODUCTO IN ('V','VV')
+ GROUP BY NRA_TIPO_PRODUCTO, NRA_ESTADO, SUBSTR(NRA_CLAVE_ID,18,6)
+ ORDER BY 1, 2, 3
+  WITH UR;
+
+--- BLOQUE 3: EXCEPCIONES Y PRUEBAS ---
+
+C8. Subproductos de vehiculo que el alta no manda a UR7CCTPR
+
+SELECT A.SECCION, A.ELEMENTO, SUBSTR(A.RESTO,1,40) AS RESTO
+  FROM UGDTT37 A
+ WHERE A.SECCION IN ('1054','1056')
+   AND EXISTS (SELECT 1
+                 FROM UGDTT37 B
+                WHERE B.SECCION  = '9040'
+                  AND B.ELEMENTO = A.ELEMENTO)
+ ORDER BY 1, 2
+  WITH UR;
+
+C9. Clusters que esta grabando el alta (cambiar la fecha si no trae datos)
+    UGDTLOG es grande: correrla primero en pruebas y con pocos dias.
+
+SELECT LOG_FECMOV, SUBSTR(LOG_DESCRIPCION,28,20) AS DESTINO,
+       SUBSTR(LOG_DESCRIPCION,50,20) AS CLUSTER_ALTA,
+       SUBSTR(LOG_DESCRIPCION,71,5)  AS CANAL,
+       LOG_IMPANT / 1000000 AS TASA_POLITICA
+  FROM UGDTLOG
+ WHERE LOG_CODIGO = 'MRAR'
+   AND LOG_FECMOV >= '2026-12-01'
+ FETCH FIRST 100 ROWS ONLY
+  WITH UR;
+
+Si solo se pueden correr cuatro: C1, C2, C3 y C4.
