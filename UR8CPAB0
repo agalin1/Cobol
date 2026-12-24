@@ -1,0 +1,1379 @@
+000100******************************************************************
+000200* UR8CPAB0: RUTINA PARA CONSULTA Y ACTUALIZACION DE DATOS DE     *
+000300*           PREAPROBADOS POR CAMPA#A.                            *
+000400******************************************************************
+000500*                     IDENTIFICATION DIVISION                    *
+000600******************************************************************
+000700 IDENTIFICATION DIVISION.
+000800******************************************************************
+000900 PROGRAM-ID.    UR8CPAB0.
+001000 AUTHOR.        LUZ ENEY ACEVEDO MATEUS
+001100 DATE-WRITTEN.  27/12/2011..
+001200 DATE-COMPILED.
+001300******************************************************************
+001400*                                                                *
+001500*               UR8CPAB0 - DESCRIPCION DEL MODULO                *
+001600*               ---------------------------------                *
+001700*                                                                *
+001800*  RUTINA PARA CONSULTAR Y ACTUALIZAR LOS DATOS DE LOS CLIENTES  *
+001900*  PREAPROBADOS POR CAMPA#A.                                     *
+002000*                                                                *
+002100******************************************************************
+002200* -------------------------------------------------------------- *
+002300*        L O G    D E   M O D I F I C A C I O N E S              *
+002400* -------------------------------------------------------------- *
+002500*  AUTOR   FECHA          DESCRIPCION                            *
+002600* ------- --------   ------------------------------------------- *
+002700*                                                                *
+002710* CE23604 28-02-2012  SIMULADOR HERMES (ONLINE) SE AGREGA        *
+002720* COL01               VALIDACION PARA CONSULTA DE ESTADO VG      *
+002730* NOVATEC             CALCULADO CON EL SIMULADOR                 *
+002740* SOLUTIONS                                                      *
+002750* FACTORIA-OSCB                                                  *
+003000*                                                                *
+      * COL02   03-08-2012  VALIDACION PARA CONSULTA DE ESTADO VG      *
+      * NOVATEC SOLUTIONS   CALCULADO CON EL SIMULADOR.                *
+      *                                                                *
+      * COL03   06-03-2014  SE INCLUYEN DOS CAMPOS NUEVOS              *
+      * MNEMO               CORRESPONDIENTES AL INDICADOR Y CODIGO DE  *
+      *                     RETANQUEO.                                 *
+      *                     SE INCLUYE NUEVA OPCION DE CONSULTA LLAMADA*
+      *                     POR EL MODULO DE PERSONAS.                 *
+      *                                                                *
+      * COL04   27-08-2014  AJUSTE DE CONSULTA Y ACTUALIZACION DATOS   *
+      *                     DE PREAPROBADOS POR CAMPANIA PARA AGREGAR  *
+      *                     NUEVOS PRODUCTOS EN ARCHIVOS MODIFICADOS.  *
+003000*                                                                *
+      * COL05   23-09-2015  INCLUIR MEJORA SIMULADOR OPERATIVIZACION   *
+      * C343126             - GP13644                                  *
+      *----------------------------------------------------------------*
+      * COL06        SE AUMENTAN LOS PLAZOS PARA CONSUMO:              *
+      *  IBM         - 06 : 84 MESES                                   *
+      *              - 07 : 96 MESES                                   *
+      * 14-08-2017   - 08 :108 MESES                                   *
+      * GP15720 - COL472317S612995                                     *
+      *----------------------------------------------------------------*
+      * COL07        SE INCLUYE BAJA DE OFERTEAS DE CONSUMO Y RETANQUEO*
+      *  GFI         PARA FLUJO AUTOGESTION CREDITO CONSUMO            *
+      * CE56422      GP16819 - GESI :COL472319S004240                  *
+      *****************************************************************
+      * @COL08   05-11-2021 SE AJUSTA ESTRUCTURA DE ARCHIVO DE ENTRADA*
+      * C341681             YA QUE SE ADICIONAN LOS PLAZOS DE 60 Y 72 *
+      * BBVA                PARA LAS CARTERAS DE CONSUMO INCREMENTANDO*
+      *      HUQA-CCSS-8881 LA LONGITUD DEL REGISTRO DE 1234 A 1294   *
+      ******************************************************************
+      * COL09   31-10-2023   SE AJUSTA PARA CONSULTAR REGISTRO ANTES DE*
+      * O001421 WSMANTE-4211 ACTUALIZAR EL PRODUCTO VEHICULO O CONSUMO *
+      ******************************************************************
+      * COL10     07/11/2025   SE REALIZA AJUSTE A INDICES DE TABLA    *
+      * C811394                BGDTPFL PARA OPTIMIZAR TIEMPOS DE LA    *
+      *                        RUTINA CUANDO SE  INVOCA DESDE LA OXYZ  *
+      *                        SDATOOL       : SDATOOL 50410           *
+      *                        COLONECAR2-802 MEJORAS TECNICAS Y OPTIMI*
+      *                        ZACION SERVICIO                         *
+003100******************************************************************
+003200*                  ENVIRONMENT  DIVISION                         *
+003300******************************************************************
+003400 ENVIRONMENT DIVISION.
+003500******************************************************************
+003600*                  CONFIGURATION SECTION                         *
+003700******************************************************************
+003800 CONFIGURATION SECTION.
+003900******************************************************************
+004000*                   D A T A      D I V I S I O N                 *
+004100******************************************************************
+004200 DATA DIVISION.
+004300******************************************************************
+004400 WORKING-STORAGE SECTION.
+004500******************************************************************
+004600*                    WORKING-STORAGE SECTION                     *
+004700******************************************************************
+004800 01  LT-INICIO-DE-WS.
+004900     05  LT-INICIO-DE-WS               PIC X(41) VALUE
+005000         '**** INICIO WORKING STORAGE UR8CPAB0 ****'.
+005100******************************************************************
+005200*                  DECLARACION DE LAS TABLAS DB2                 *
+005300******************************************************************
+005400*
+005500     EXEC SQL
+005600          INCLUDE SQLCA
+005700     END-EXEC.
+005800*
+005900*
+006000     EXEC SQL
+006100          INCLUDE UGGTPAB
+006200     END-EXEC.
+006300*
+006400     EXEC SQL
+006500          INCLUDE UGTCPAB
+006600     END-EXEC.
+006700*
+006800     EXEC SQL
+006900          INCLUDE UGTCLOG
+007000     END-EXEC.
+007100*
+007200     EXEC SQL
+007300          INCLUDE UGGTLOG
+007400     END-EXEC.
+007500*@COL05-I
+      ************************************************************
+      *       WORKAS DE LA TABLA DE DB2: UGDTT37                 *
+      ************************************************************
+           EXEC SQL
+             INCLUDE UGGTT37
+           END-EXEC.
+      *
+           EXEC SQL
+             INCLUDE UGTCT37
+           END-EXEC.
+      *
+007500*@COL05-F
+007600******************************************************************
+007700*                           COPYS                                *
+007800******************************************************************
+007500*@COL05-I
+       COPY TCWC1750.
+007500*@COL05-F
+007900*
+008000******************************************************************
+008300*                           VARIABLES                            *
+008400******************************************************************
+008500*
+      * COL04-I
+       01 CONSTATES.
+          05 CON-81                         PIC 9(02) VALUE 81.
+          05 CON-83                         PIC 9(02) VALUE 83.
+          05 CON-91                         PIC 9(02) VALUE 91.
+          05 CON-98                         PIC 9(02) VALUE 98.
+      * COL04-F
+008600 01 WS-IND2                           PIC S9(4) COMP.
+      *@COL03-I
+       01 WS-NUMCLIRET                      PIC X(08) VALUE SPACES.
+      *@COL03-F
+008700 01 WS-CONSEC-INI                     PIC 9(02).
+008800 01 WS-CONSEC-INIT REDEFINES WS-CONSEC-INI
+008900                                      PIC X(02).
+009000 01 WS-CONSEC-FIN                     PIC 9(02).
+009100 01 WS-CONSEC-FINT REDEFINES WS-CONSEC-FIN
+009200                                      PIC X(02).
+009210
+009300 01 SW-ERROR-STATUS                   PIC 9(01) VALUE 0.
+009400    88 NO-ERROR                       VALUE ZEROS.
+009500    88 SI-ERROR                       VALUE 1.
+009600
+009610 01 SW-INDCON                         PIC 9(01) VALUE 0.
+009620    88 NO-INDCON                      VALUE ZEROS.
+009630    88 SI-INDCON                      VALUE 1.
+009640
+009641*@COL05-I
+       01 SW-NUM-DIAS                       PIC 9(02) VALUE ZEROS.
+       01 WS-FECHA-LIM.
+          10 WS-ANO-LIM                     PIC X(4).
+          10 FILLER PIC X.
+          10 WS-MES-LIM                     PIC X(2).
+          10 FILLER PIC X.
+          10 WS-DIA-LIM                     PIC X(2).
+009641*@COL05-F
+009641*@COL01-I
+009650 01 SW-ESTADO-VG                      PIC 9(01) VALUE 0.
+009660    88 NO-ESTAVG                      VALUE ZEROS.
+009670    88 SI-ESTAVG                      VALUE 1.
+009671*@COL01-F
+      *COL07-I
+       01 SW-OFERTA                         PIC A(1) VALUE 'N'.
+          88 SI-OFERTA                               VALUE 'S'.
+          88 NO-OFERTA                               VALUE 'N'.
+       01 WS-RETANQUEO.
+          03 WS-IND-RET-PABR                PIC X(02).
+          03 WS-COD-RET-PABR                PIC X(05).
+      *COL07-F
+009680
+009700 01 DB2-RETURN-CDE                    PIC S9(9) COMP.
+009800    88 DB2-OK                               VALUE +0.
+009900    88 DB2-NOTFND                           VALUE +100.
+010000    88 DB2-DUPREC                           VALUE -803.
+010100
+010200*
+010300******************************************************************
+010400 01  LT-FINAL-DE-WS.
+010500     05  LT-FINAL-DE-WS               PIC X(41) VALUE
+010600         '***** FINAL WORKING STORAGE UR8CPAB0 ****'.
+      *@COL05-I
+       01 BBVA-LKED.
+      *
+          03 BBVA-TC8C1220 PIC X(8) VALUE 'TC8C1220'.
+      *@COL05-F
+010700******************************************************************
+010800*                        LINKAGE SECTION                         *
+010900******************************************************************
+011000 LINKAGE SECTION.
+011100 COPY UGWCPB0.
+011200*
+011300******************************************************************
+011400*                PROCEDURE DIVISION                              *
+011500******************************************************************
+011600 PROCEDURE DIVISION USING UGWCPB0.
+011700*
+011800     PERFORM 1-INICIO-PROGRAMA
+011900     PERFORM 2-PROCESO-PROGRAMA
+012000     PERFORM 3-FINAL.
+012100*
+012200******************************************************************
+012300*                       1-INICIO-PROGRAMA                        *
+012400******************************************************************
+012500*     REALIZA LAS FUNCIONES DE COMIENZO DE PROGRAMA:             *
+012600*     - INICIALIZA LOS CAMPOS DE AVISOS, ERROR, ABEND Y SQLCODE  *
+012700*       DEL REGISTRO SCR.                                        *
+012800*     - DIRECCIONA EL AREA DE MEMORIA DONDE RESIDE LA PANTALLA.  *
+012900*     - INICIALIZA LAS WORKAS DE TABLAS DE DB2.                  *
+013000*     - INICIALIZA LAS VARIABLES DEL PROGRAMA.                   *
+013100******************************************************************
+013200 1-INICIO-PROGRAMA.
+013300     INITIALIZE                           WS-IND2
+013400                                          WS-CONSEC-INI
+013500                                          WS-CONSEC-FIN
+013600                                          SW-ERROR-STATUS
+013700                                          DB2-RETURN-CDE
+      *@COL05-I
+                                                TCWC1750
+      *@COL05-F
+013800     MOVE ZEROS                        TO SW-ERROR-STATUS.
+013900*
+014000******************************************************************
+014100*                     2-PROCESO-PROGRAMA                         *
+014200******************************************************************
+014300*   CONTROLA EL PROCESO DEL PROGRAMA EN TODOS SUS POSIBLES CASOS *
+014400******************************************************************
+014500 2-PROCESO-PROGRAMA.
+014600*
+014700     PERFORM 21-VALIDA-ENTRADAS
+014800     IF PB0-OPCION = '1'
+      *@COL02-I
+              IF PB0-ESTINI = 'VS'
+                 MOVE 'VG'                   TO PB0-ESTINI
+              END-IF
+      *@COL02-F
+014900        PERFORM 211-CONSULTAR-UGDTPAB
+014910*@COL01-I
+014920        IF SI-ESTAVG
+      *@COL02-I
+      *          MOVE 'VG'                   TO PB0-ESTINI
+014930           MOVE 'VS'                   TO PB0-ESTINI
+      *@COL02-F
+014940           PERFORM 211-CONSULTAR-UGDTPAB
+014950        END-IF
+014960*@COL01-F
+015000     END-IF
+015100     IF PB0-OPCION = '2'
+015200        PERFORM 212-CONSULTAR-UGDTLOG
+015300     END-IF
+015400     IF PB0-OPCION = '3'
+      *@COL02-I
+              IF PB0-ESTINI ='VS'
+                 MOVE 'VG'                   TO PB0-ESTINI
+              END-IF
+      *@COL02-F
+015500        PERFORM 211-CONSULTAR-UGDTPAB
+015510*@COL01-I
+015520        IF SI-ESTAVG
+      *@COL02-I
+      *          MOVE 'VG'                   TO PB0-ESTINI
+015530           MOVE 'VS'                   TO PB0-ESTINI
+      *@COL02-F
+015540           PERFORM 211-CONSULTAR-UGDTPAB
+015550        END-IF
+015560*@COL01-F
+015600        PERFORM 213-GRABAR-UGDTLOG
+015700        PERFORM 214-ACTUALIZAR-UGDTPAB
+015701        SET NO-INDCON                  TO TRUE
+015710        IF PB0-LINCRE(1:1) = '0' OR = '1'
+015711           SET SI-INDCON                  TO TRUE
+015720           IF PB0-LINCRE(1:1) = '0'
+015730              MOVE '1'                 TO PB0-LINCRE(1:1)
+015740           ELSE
+015760              MOVE '0'                 TO PB0-LINCRE(1:1)
+015761           END-IF
+      *COL09-I
+                 PERFORM 211-3-CONSULTAR-UGDTPAB
+                 IF DB2-OK
+015763              PERFORM 214-ACTUALIZAR-UGDTPAB
+                 END-IF
+      *COL09-F
+015770        END-IF
+015800     END-IF
+015900     IF PB0-OPCION = '4'
+015910        PERFORM 212-CONSULTAR-UGDTLOG
+016000        PERFORM 214-ACTUALIZAR-UGDTPAB
+016010        IF PB0-LINCRE(1:1) = '0' OR = '1'
+016020           SET SI-INDCON                  TO TRUE
+016030           IF PB0-LINCRE(1:1) = '0'
+016040              MOVE '1'                 TO PB0-LINCRE(1:1)
+016050           ELSE
+016070              MOVE '0'                 TO PB0-LINCRE(1:1)
+016080           END-IF
+      *COL09-I
+                 PERFORM 211-3-CONSULTAR-UGDTPAB
+                 IF DB2-OK
+016090              PERFORM 214-ACTUALIZAR-UGDTPAB
+                 END-IF
+      *COL09-F
+016091        END-IF
+016100     END-IF
+      *@COL03-I
+           IF PB0-OPCION = '5'
+              PERFORM 220-CONSULTAR-UGDTPAB
+           END-IF
+      *@COL03-F
+      *COL07-I
+           IF PB0-OPCION = '6'
+              PERFORM 230-BAJA-OFERTAS-AC
+           END-IF
+      *COL07-F
+016200     PERFORM 3-FINAL.
+016300*
+016400*----------------------------------------------------------------*
+016500*                  21-VALIDA-ENTRADAS                            *
+016600*----------------------------------------------------------------*
+016700 21-VALIDA-ENTRADAS.
+016800*
+016900     EVALUATE PB0-OPCION
+017000      WHEN '1'
+017200      WHEN '2'
+017400      WHEN '3'
+017600      WHEN '4'
+      *@COL03-I
+            WHEN '5'
+      *@COL03-F
+COL07       WHEN '6'
+017700        CONTINUE
+017800      WHEN  OTHER
+017900        MOVE '30'                     TO PB0-CODRET
+018000        MOVE 'OPCION'                 TO PB0-COMPERR
+018100        MOVE '1'                      TO SW-ERROR-STATUS
+018200        PERFORM 3-FINAL
+018300     END-EVALUATE
+018400*
+           IF PB0-OPCION = '1' OR '4'
+COL07                          OR '6'
+019100        IF PB0-NUMCLIEN  = SPACES OR LOW-VALUES
+019200           MOVE '40'                  TO PB0-CODRET
+019300           MOVE 'CLIENTE'             TO PB0-COMPERR
+019400           MOVE '1'                   TO SW-ERROR-STATUS
+019500           PERFORM 3-FINAL
+019600        END-IF
+019700        IF PB0-ESTINI    = SPACES OR LOW-VALUES
+019800           MOVE '50'                  TO PB0-CODRET
+019900           MOVE 'EST INI'             TO PB0-COMPERR
+020000           MOVE '1'                   TO SW-ERROR-STATUS
+020100           PERFORM 3-FINAL
+020200        END-IF
+020300        IF PB0-ESTFIN    = SPACES OR LOW-VALUES
+020400           MOVE '50'                  TO PB0-CODRET
+020500           MOVE 'EST FIN'             TO PB0-COMPERR
+020600           MOVE '1'                   TO SW-ERROR-STATUS
+020700           PERFORM 3-FINAL
+020800        END-IF
+020900        IF (PB0-LINCRE    = SPACES OR LOW-VALUES)
+COL07                            AND PB0-OPCION NOT = '6'
+021000           MOVE '60'                  TO PB0-CODRET
+021100           MOVE 'LINCRE'              TO PB0-COMPERR
+021200           MOVE '1'                   TO SW-ERROR-STATUS
+021300           PERFORM 3-FINAL
+021400        END-IF
+021500     END-IF
+021600*
+      *@COL03-I
+           IF PB0-OPCION = '5'
+              IF PB0-NUMCLIEN(1:8) EQUAL SPACES OR LOW-VALUES
+                 MOVE '40'                  TO PB0-CODRET
+                 MOVE 'CLIENTE'             TO PB0-COMPERR
+                 MOVE '1'                   TO SW-ERROR-STATUS
+                 PERFORM 3-FINAL
+              END-IF
+      *@COL03-F
+021700     IF PB0-OPCION = '2' OR '3'
+021800        IF PB0-ENTIOFI   = SPACES OR LOW-VALUES
+021900           MOVE '70'                  TO PB0-CODRET
+022000           MOVE 'ENTIOFI'             TO PB0-COMPERR
+022100           MOVE '1'                   TO SW-ERROR-STATUS
+022200           PERFORM 3-FINAL
+022300        END-IF
+022400        IF PB0-CUENTA    = SPACES OR LOW-VALUES
+022500           MOVE '70'                  TO PB0-CODRET
+022600           MOVE 'CUENTA'              TO PB0-COMPERR
+022700           MOVE '1'                   TO SW-ERROR-STATUS
+022800           PERFORM 3-FINAL
+022900        END-IF
+023000
+023100        IF PB0-OPCION = '3'
+023200           IF PB0-FECACT = SPACES OR LOW-VALUES
+023300              MOVE '80'               TO PB0-CODRET
+023400              MOVE 'FECACT'           TO PB0-COMPERR
+023500              MOVE '1'                TO SW-ERROR-STATUS
+023600              PERFORM 3-FINAL
+023700           END-IF
+023800        END-IF
+023900     END-IF.
+024000*
+024100******************************************************************
+024200*                        211-CONSULTAR-UGDTPAB                   *
+024300******************************************************************
+024400 211-CONSULTAR-UGDTPAB.
+024500*
+024600     INITIALIZE UGTCPAB
+024700     MOVE PB0-NUMCLIEN                 TO PAB-NUMCLIEN
+024800     MOVE PB0-LINCRE                   TO PAB-CODIGO-PROD
+024810*@COL01-I
+      *@COL02-I
+      *    IF PB0-ESTINI = 'VS'
+024820     IF PB0-ESTINI = 'VG'
+      *@COL02-F
+024830        SET  NO-ESTAVG                 TO TRUE
+024840     END-IF
+024850*@COL01-F
+024900*
+025000        EXEC SQL
+025100            SELECT  PAB_CODIGO_CAMP ,
+025200                    PAB_TIPO_CAMP   ,
+025300                    PAB_FECHA_PROC  ,
+025400                    PAB_PROB_MORA   ,
+025500                    PAB_INGRESOS_CLI,
+025600                    PAB_GASTOS_CLI  ,
+025700                    PAB_VLR_VIVCOMP ,
+025800                    PAB_LIM_CUPOREF ,
+025900                    PAB_PLAZO       ,
+026000                    PAB_LIM_MINIMO  ,
+026100                    PAB_LIM_MAXIMO  ,
+026200                    PAB_FECHA_INI   ,
+      *@COL03-I
+026300*                   PAB_FECHA_FIN
+                          PAB_FECHA_FIN   ,
+                          PAB_IND_RET_PABR,
+                          PAB_COD_RET_PABR
+      *@COL03-F
+026400              INTO :PAB-CODIGO-CAMP ,
+026500                   :PAB-TIPO-CAMP   ,
+026600                   :PAB-FECHA-PROC  ,
+026700                   :PAB-PROB-MORA   ,
+026800                   :PAB-INGRESOS-CLI,
+026900                   :PAB-GASTOS-CLI  ,
+027000                   :PAB-VLR-VIVCOMP ,
+027100                   :PAB-LIM-CUPOREF ,
+027200                   :PAB-PLAZO       ,
+027300                   :PAB-LIM-MINIMO  ,
+027400                   :PAB-LIM-MAXIMO  ,
+027500                   :PAB-FECHA-INI   ,
+      *@COL03-I
+027600*                  :PAB-FECHA-FIN
+                         :PAB-FECHA-FIN   ,
+                         :PAB-IND-RET-PABR,
+                         :PAB-COD-RET-PABR
+      *@COL03-F
+027700               FROM UGDTPAB
+027800               WHERE PAB_NUMCLIEN    = :PAB-NUMCLIEN
+027900                AND  PAB_CODIGO_PROD = :PAB-CODIGO-PROD
+028000                AND  PAB_ESTADO_CAMP = :PB0-ESTINI
+028010*               AND (PAB_ESTADO_CAMP = :PB0-ESTINI OR
+028100*                    PAB_ESTADO_CAMP = :PB0-ESTFIN)
+028200        END-EXEC
+028300     MOVE SQLCODE                      TO DB2-RETURN-CDE
+028400     IF DB2-OK
+028500        PERFORM 211-1-MOVER-SALIDA
+028600     ELSE
+028700        IF DB2-NOTFND
+029110*@COL01-I
+      *@COL02-I
+      *          IF PB0-ESTINI = 'VS'
+029120           IF PB0-ESTINI = 'VG'
+      *@COL02-F
+029130              SET SI-ESTAVG            TO TRUE
+029140           ELSE
+029150*@COL01-F
+029160              MOVE '10'                TO PB0-CODRET
+029170              MOVE 'NO EXIS'           TO PB0-COMPERR
+029180              MOVE '1'                 TO SW-ERROR-STATUS
+029190              PERFORM 3-FINAL
+029191*@COL01-I
+029192           END-IF
+029193*@COL01-F
+029200        ELSE
+029300           MOVE '99'                   TO PB0-CODRET
+029400           MOVE 'UGDTPAB'              TO PB0-COMPERR
+029500           MOVE SQLCODE                TO PB0-SQLCODE
+029600           MOVE '1'                    TO SW-ERROR-STATUS
+029700           PERFORM 3-FINAL
+029800        END-IF
+029900     END-IF.
+030000*
+      *COL09-I
+       211-3-CONSULTAR-UGDTPAB.
+           INITIALIZE UGTCPAB
+           MOVE PB0-NUMCLIEN                 TO PAB-NUMCLIEN
+           MOVE PB0-LINCRE                   TO PAB-CODIGO-PROD
+           MOVE 'VS'                         TO PAB-ESTADO-CAMP
+           EXEC SQL
+              SELECT  PAB_CODIGO_CAMP ,
+                      PAB_TIPO_CAMP   ,
+                      PAB_FECHA_PROC  ,
+                      PAB_PROB_MORA   ,
+                      PAB_INGRESOS_CLI,
+                      PAB_GASTOS_CLI  ,
+                      PAB_VLR_VIVCOMP ,
+                      PAB_LIM_CUPOREF ,
+                      PAB_PLAZO       ,
+                      PAB_LIM_MINIMO  ,
+                      PAB_LIM_MAXIMO  ,
+                      PAB_FECHA_INI   ,
+                      PAB_FECHA_FIN   ,
+                      PAB_IND_RET_PABR,
+                      PAB_COD_RET_PABR
+                INTO :PAB-CODIGO-CAMP ,
+                     :PAB-TIPO-CAMP   ,
+                     :PAB-FECHA-PROC  ,
+                     :PAB-PROB-MORA   ,
+                     :PAB-INGRESOS-CLI,
+                     :PAB-GASTOS-CLI  ,
+                     :PAB-VLR-VIVCOMP ,
+                     :PAB-LIM-CUPOREF ,
+                     :PAB-PLAZO       ,
+                     :PAB-LIM-MINIMO  ,
+                     :PAB-LIM-MAXIMO  ,
+                     :PAB-FECHA-INI   ,
+                     :PAB-FECHA-FIN   ,
+                     :PAB-IND-RET-PABR,
+                     :PAB-COD-RET-PABR
+              FROM UGDTPAB
+                WHERE PAB_NUMCLIEN   = :PAB-NUMCLIEN
+                AND  PAB_CODIGO_PROD = :PAB-CODIGO-PROD
+                AND  PAB_ESTADO_CAMP = :PAB-ESTADO-CAMP
+                AND  PAB_CODIGO_CAMP = :PB0-CODIGO-CAMP
+              END-EXEC
+           MOVE SQLCODE                      TO DB2-RETURN-CDE.
+      *COL09-I
+030100******************************************************************
+030200*                     212-CONSULTAR-UGDTLOG                      *
+030300******************************************************************
+030400 212-CONSULTAR-UGDTLOG.
+030500*
+030600     INITIALIZE UGTCLOG
+030700     MOVE PB0-ENTIOFI                  TO LOG-ENTIOFI
+030800     MOVE PB0-CUENTA                   TO LOG-CUENTA
+030900     MOVE 'CPRE'                       TO LOG-CODIGO
+031000     MOVE 'PREAPROBADOS'               TO LOG-DESCRIPCION(1:12)
+031100*
+031200        EXEC SQL
+031300            SELECT  LOG_COLUMNA ,
+031400                    LOG_CARNUE  ,
+031500                    LOG_CARANT  ,
+031600                    LOG_FECMOV
+031700              INTO :LOG-COLUMNA,
+031800                   :LOG-CARNUE ,
+031900                   :LOG-CARANT ,
+032000                   :LOG-FECMOV
+032100               FROM UGDTLOG
+      *COL10-I
+032200*              WHERE LOG_ENTIOFI     = :LOG-ENTIOFI
+032300*               AND  LOG_CUENTA      = :LOG-CUENTA
+                     WHERE LOG_CUENTA      = :LOG-CUENTA
+                      AND  LOG_ENTIOFI     = :LOG-ENTIOFI
+      *COL10-F
+032400                AND  LOG_CODIGO      = :LOG-CODIGO
+032500                AND  LOG_DESCRIPCION = :LOG-DESCRIPCION
+032600        END-EXEC
+032700
+032800     MOVE SQLCODE                      TO DB2-RETURN-CDE
+032900     IF DB2-OK
+033000        MOVE LOG-FECMOV                TO PB0-FECHA-ALTA
+033100        PERFORM 212-1-CONSULTAR-UGDTPAB1
+033200     ELSE
+033300        IF DB2-NOTFND
+033400*          CONTINUE
+033410           MOVE '10'                   TO PB0-CODRET
+033420           MOVE 'UGDTLOG'              TO PB0-COMPERR
+033430           MOVE SQLCODE                TO PB0-SQLCODE
+033440           MOVE '1'                    TO SW-ERROR-STATUS
+033450           PERFORM 3-FINAL
+033500        ELSE
+033600           MOVE '99'                   TO PB0-CODRET
+033700           MOVE 'UGDTLOG'              TO PB0-COMPERR
+033800           MOVE SQLCODE                TO PB0-SQLCODE
+033900           MOVE '1'                    TO SW-ERROR-STATUS
+034000           PERFORM 3-FINAL
+034100        END-IF
+034200     END-IF.
+034300*
+034400*
+034500******************************************************************
+034600*                        212-1-CONSULTAR-UGDTPAB1                *
+034700******************************************************************
+034800 212-1-CONSULTAR-UGDTPAB1.
+034900*
+035000     INITIALIZE UGTCPAB
+035100     MOVE LOG-CARANT(1:8)              TO PAB-NUMCLIEN
+035200                                          PB0-NUMCLIEN
+035300     MOVE LOG-COLUMNA(1:2)             TO PAB-CODIGO-PROD
+035400                                          PB0-LINCRE
+035500     MOVE LOG-CARNUE(1:12)             TO PAB-CODIGO-CAMP
+035600     MOVE LOG-ENTIOFI                  TO PAB-ENTIOFI
+035700                                          PB0-ENTIOFI
+035800     MOVE LOG-CUENTA                   TO PAB-CUENTA
+035900                                          PB0-CUENTA
+036000*
+036100        EXEC SQL
+036200            SELECT  PAB_CODIGO_CAMP ,
+036300                    PAB_TIPO_CAMP   ,
+036400                    PAB_FECHA_PROC  ,
+036500                    PAB_PROB_MORA   ,
+036600                    PAB_INGRESOS_CLI,
+036700                    PAB_GASTOS_CLI  ,
+036800                    PAB_VLR_VIVCOMP ,
+036900                    PAB_LIM_CUPOREF ,
+037000                    PAB_PLAZO       ,
+037100                    PAB_LIM_MINIMO  ,
+037200                    PAB_LIM_MAXIMO  ,
+037300                    PAB_FECHA_INI   ,
+      *@COL03-I
+037400*                   PAB_FECHA_FIN
+                          PAB_FECHA_FIN   ,
+                          PAB_IND_RET_PABR,
+                          PAB_COD_RET_PABR
+      *@COL03-F
+037500              INTO :PAB-CODIGO-CAMP ,
+037600                   :PAB-TIPO-CAMP   ,
+037700                   :PAB-FECHA-PROC  ,
+037800                   :PAB-PROB-MORA   ,
+037900                   :PAB-INGRESOS-CLI,
+038000                   :PAB-GASTOS-CLI  ,
+038100                   :PAB-VLR-VIVCOMP ,
+038200                   :PAB-LIM-CUPOREF ,
+038300                   :PAB-PLAZO       ,
+038400                   :PAB-LIM-MINIMO  ,
+038500                   :PAB-LIM-MAXIMO  ,
+038600                   :PAB-FECHA-INI   ,
+      *@COL03-I
+038700*                  :PAB-FECHA-FIN
+                         :PAB-FECHA-FIN   ,
+                         :PAB-IND-RET-PABR,
+                         :PAB-COD-RET-PABR
+      *@COL03-F
+038800               FROM UGDTPAB
+038900               WHERE PAB_NUMCLIEN    = :PAB-NUMCLIEN
+039000                AND  PAB_CODIGO_PROD = :PAB-CODIGO-PROD
+039100                AND  PAB_ESTADO_CAMP = :PB0-ESTINI
+039110*               AND (PAB_ESTADO_CAMP = :PB0-ESTINI OR
+039200*                    PAB_ESTADO_CAMP = :PB0-ESTFIN)
+039300                AND  PAB_CODIGO_CAMP = :PAB-CODIGO-CAMP
+039400                AND  PAB_ENTIOFI     = :PAB-ENTIOFI
+039500                AND  PAB_CUENTA      = :PAB-CUENTA
+039600           END-EXEC
+039700     MOVE SQLCODE                      TO DB2-RETURN-CDE
+039800     IF DB2-OK
+      *@COL05-I
+069500        MOVE SPACES                    TO PB0-ERROR-COMP
+              IF PB0-FECACT NOT= SPACES AND LOW-VALUES
+                 IF PAB-FECHA-FIN < PB0-FECACT
+                    PERFORM 211CO-BUSCAR-UGDTT37
+                    PERFORM 201001-SUMAR-DIAS
+                    IF PB0-FECACT > WS-FECHA-LIM
+                       MOVE '20'             TO PB0-ERROR-COMP
+                    END-IF
+                 END-IF
+              END-IF
+      *@COL05-F
+039900        PERFORM 211-1-MOVER-SALIDA
+040000     ELSE
+040100        IF DB2-NOTFND
+      *@COL05-I
+069500           MOVE SPACES                    TO PB0-ERROR-COMP
+                 IF PB0-FECACT NOT= SPACES AND LOW-VALUES
+039900              PERFORM 212-2-CONSULTAR-UGDTPAB2
+                 ELSE
+      *@COL05-F
+040200              MOVE '10'                   TO PB0-CODRET
+040300              MOVE 'NO EXIS'              TO PB0-COMPERR
+040400              MOVE '1'                    TO SW-ERROR-STATUS
+040500              PERFORM 3-FINAL
+      *@COL05-I
+                 END-IF
+      *@COL05-F
+040600        ELSE
+040700           MOVE '99'                   TO PB0-CODRET
+040800           MOVE 'UGDTPAB'              TO PB0-COMPERR
+040900           MOVE SQLCODE                TO PB0-SQLCODE
+041000           MOVE '1'                    TO SW-ERROR-STATUS
+041100           PERFORM 3-FINAL
+041200        END-IF
+041300     END-IF.
+041400*
+041500******************************************************************
+041600*                        213-GRABAR-UGDTLOG                      *
+041700******************************************************************
+041800 213-GRABAR-UGDTLOG.
+041900     PERFORM 213-1-BUSCAR-CONSEC
+042000     INITIALIZE UGTCLOG
+042100     MOVE PB0-ENTIOFI                  TO LOG-ENTIOFI
+042200     MOVE PB0-CUENTA                   TO LOG-CUENTA
+042300     MOVE 'CPRE'                       TO LOG-CODIGO
+042400     MOVE PB0-FECACT                   TO LOG-FECMOV
+042500     ADD 1                             TO LOG-CONSOPE
+042600     MOVE '0001-01-01'                 TO LOG-FECANT
+      *@COL03-I
+042700*    MOVE ZEROS                        TO LOG-IMPANT
+           IF PAB-IND-RET-PABR EQUAL 'RT'
+              MOVE PAB-LIM-MINIMO            TO LOG-IMPANT
+           ELSE
+              MOVE ZEROS                     TO LOG-IMPANT
+           END-IF
+      *@COL03-F
+042800     MOVE ZEROS                        TO LOG-TASA-ANT
+042900     MOVE '0001-01-01'                 TO LOG-FECNUE
+      *@COL03-I
+043000*    MOVE ZEROS                        TO LOG-IMPNUE
+
+           IF PAB-IND-RET-PABR EQUAL 'RT'
+              MOVE PAB-LIM-MAXIMO            TO LOG-IMPNUE
+           ELSE
+              MOVE ZEROS                     TO LOG-IMPNUE
+           END-IF
+      *@COL03-F
+043100     MOVE PAB-PROB-MORA                TO LOG-TASA-NUE
+043200     MOVE PAB-NUMCLIEN                 TO LOG-CARANT(1:8)
+043300     MOVE PAB-CODIGO-CAMP              TO LOG-CARNUE(1:12)
+043400     MOVE 'UGDTPAB'                    TO LOG-TABLA
+043500     MOVE PAB-CODIGO-PROD              TO LOG-COLUMNA(1:2)
+043600     MOVE 'PREAPROBADOS'               TO LOG-DESCRIPCION(1:12)
+043700     MOVE PB0-ENTIOFI(1:4)             TO LOG-ENTIDAD-UMO
+043800     MOVE PB0-ENTIOFI(5:4)             TO LOG-CENTRO-UMO
+043900     MOVE 'UR8CPAB0'                   TO LOG-USERID-UMO
+044000     MOVE 'UR8CPAB0'                   TO LOG-NETNAME-UMO
+044100*
+044200     EXEC SQL
+044300                    INSERT INTO UGDTLOG
+044400                           (LOG_ENTIOFI    ,
+044500                            LOG_CUENTA     ,
+044600                            LOG_TIMESTAMP  ,
+044700                            LOG_CODIGO     ,
+044800                            LOG_FECMOV     ,
+044900                            LOG_CONSOPE    ,
+045000                            LOG_FECANT     ,
+045100                            LOG_IMPANT     ,
+045200                            LOG_CARANT     ,
+045300                            LOG_TASA_ANT   ,
+045400                            LOG_FECNUE     ,
+045500                            LOG_IMPNUE     ,
+045600                            LOG_CARNUE     ,
+045700                            LOG_TASA_NUE   ,
+045800                            LOG_TABLA      ,
+045900                            LOG_COLUMNA    ,
+046000                            LOG_DESCRIPCION,
+046100                            LOG_ENTIDAD_UMO,
+046200                            LOG_CENTRO_UMO ,
+046300                            LOG_USERID_UMO ,
+046400                            LOG_NETNAME_UMO)
+046500                    VALUES (:LOG-ENTIOFI      ,
+046600                            :LOG-CUENTA       ,
+046700                             CURRENT TIMESTAMP,
+046800                            :LOG-CODIGO       ,
+046900                            :LOG-FECMOV       ,
+047000                            :LOG-CONSOPE      ,
+047100                            :LOG-FECANT       ,
+047200                            :LOG-IMPANT       ,
+047300                            :LOG-CARANT       ,
+047400                            :LOG-TASA-ANT     ,
+047500                            :LOG-FECNUE       ,
+047600                            :LOG-IMPNUE       ,
+047700                            :LOG-CARNUE       ,
+047800                            :LOG-TASA-NUE     ,
+047900                            :LOG-TABLA        ,
+048000                            :LOG-COLUMNA      ,
+048100                            :LOG-DESCRIPCION  ,
+048200                            :LOG-ENTIDAD-UMO  ,
+048300                            :LOG-CENTRO-UMO   ,
+048400                            :LOG-USERID-UMO   ,
+048500                            :LOG-NETNAME-UMO )
+048600     END-EXEC
+048700
+048800     MOVE SQLCODE                      TO DB2-RETURN-CDE
+048900     IF DB2-OK
+049000        CONTINUE
+049100     ELSE
+049200        IF DB2-NOTFND
+049300           MOVE '10'                   TO PB0-CODRET
+049400           MOVE 'NO EXIS'              TO PB0-COMPERR
+049500           MOVE '1'                    TO SW-ERROR-STATUS
+049600           PERFORM 3-FINAL
+049700        ELSE
+049800           MOVE '99'                   TO PB0-CODRET
+049900           MOVE 'UGDTLOG'              TO PB0-COMPERR
+050000           MOVE SQLCODE                TO PB0-SQLCODE
+050100           MOVE '1'                    TO SW-ERROR-STATUS
+050200           PERFORM 3-FINAL
+050300        END-IF
+050400     END-IF.
+050500*
+050600******************************************************************
+050700*                        213-1-BUSCAR-CONSEC                     *
+050800******************************************************************
+050900 213-1-BUSCAR-CONSEC.
+051000
+051100     MOVE PB0-ENTIOFI                TO LOG-ENTIOFI
+051200     MOVE PB0-CUENTA                 TO LOG-CUENTA
+051300*
+051400       EXEC SQL
+051500        SELECT MAX(LOG_CONSOPE)
+051600         INTO  :LOG-CONSOPE
+051700               :WS-IND2
+051800          FROM  UGDTLOG
+051900          WHERE LOG_ENTIOFI   = :LOG-ENTIOFI
+052000            AND LOG_CUENTA    = :LOG-CUENTA
+052100       END-EXEC
+052200     MOVE SQLCODE                      TO DB2-RETURN-CDE
+052300     IF DB2-OK
+052400        IF WS-IND2 < 0
+052500           MOVE ZEROS                  TO LOG-CONSOPE
+052600        END-IF
+052700     ELSE
+052800        MOVE '99'                   TO PB0-CODRET
+052900        MOVE 'UGDTLOG'              TO PB0-COMPERR
+053000        MOVE SQLCODE                TO PB0-SQLCODE
+053100        MOVE '1'                    TO SW-ERROR-STATUS
+053200        PERFORM 3-FINAL
+053300     END-IF.
+053400*
+053500******************************************************************
+053600*                      214-ACTUALIZAR-UGDTPAB                    *
+053700******************************************************************
+053800 214-ACTUALIZAR-UGDTPAB.
+053900*
+053910     IF NO-INDCON
+054000        PERFORM 215-ACTUALIZAR-UGDTPAB
+054010     END-IF
+054100     MOVE PB0-NUMCLIEN              TO PAB-NUMCLIEN
+054200     MOVE PB0-ESTINI                TO PAB-ESTADO-CAMP
+054300     IF PB0-LINCRE < 10
+054400        MOVE 00                     TO WS-CONSEC-INI
+      *COL06-INI
+054500*       MOVE 05                     TO WS-CONSEC-FIN
+054500        MOVE 09                     TO WS-CONSEC-FIN
+      *COL06-FIN
+054600     END-IF
+054700     IF PB0-LINCRE > 09 AND < 20
+054800        MOVE 10                     TO WS-CONSEC-INI
+054900        MOVE 15                     TO WS-CONSEC-FIN
+055000     END-IF
+055100     IF PB0-LINCRE > 19 AND < 30
+055200        MOVE 20                     TO WS-CONSEC-INI
+055300        MOVE 22                     TO WS-CONSEC-FIN
+055400     END-IF
+055500     IF PB0-LINCRE > 29 AND < 40
+055600        MOVE 30                     TO WS-CONSEC-INI
+      *COL08-I
+055700*       MOVE 33                     TO WS-CONSEC-FIN
+055700        MOVE 35                     TO WS-CONSEC-FIN
+      *COL08-F
+055800     END-IF
+055900     IF PB0-LINCRE = 40 OR 60 OR 70 OR 80 OR 90 OR 99
+      *COL04-I
+           OR CON-81 OR CON-83 OR CON-91 OR CON-98
+      *COL04-F
+056000        MOVE PB0-LINCRE             TO WS-CONSEC-INI
+056100        MOVE PB0-LINCRE             TO WS-CONSEC-FIN
+056200     END-IF
+056300     IF PB0-LINCRE > 49 AND < 60
+056400        MOVE 50                     TO WS-CONSEC-INI
+056500        MOVE 52                     TO WS-CONSEC-FIN
+056600     END-IF
+056700     MOVE SPACES                    TO PAB-ENTIOFI
+056800                                       PAB-CUENTA
+056900     MOVE PB0-ENTIOFI(1:4)          TO PAB-CENTRO-UMO
+057000     MOVE 'UR8CPAB0'                TO PAB-USERID-UMO
+057100     MOVE 'PAB0'                    TO PAB-NETNAME-UMO
+057200
+057300          EXEC SQL
+057400             UPDATE UGDTPAB
+057500                SET PAB_ESTADO_CAMP = :PB0-ESTFIN      ,
+057600                    PAB_CENTRO_UMO  = :PAB-CENTRO-UMO  ,
+057700                    PAB_USERID_UMO  = :PAB-USERID-UMO  ,
+057800                    PAB_NETNAME_UMO = :PAB-NETNAME-UMO ,
+057900                    PAB_TIMEST_UMO  =  CURRENT TIMESTAMP
+058000
+058100             WHERE  PAB_NUMCLIEN     =  :PAB-NUMCLIEN
+      *COL10-I
+058310*             AND   PAB_CODIGO_PROD  >= :WS-CONSEC-INIT
+058320*             AND   PAB_CODIGO_PROD  <= :WS-CONSEC-FINT
+058400*             AND   PAB_ESTADO_CAMP  =  :PB0-ESTINI
+058410*             AND   PAB_CODIGO_CAMP  =  :PB0-CODIGO-CAMP
+      *COL10-F
+                    AND   PAB_CODIGO_CAMP  =  :PB0-CODIGO-CAMP
+                    AND   PAB_ESTADO_CAMP  =  :PB0-ESTINI
+                    AND   PAB_CODIGO_PROD  >= :WS-CONSEC-INIT
+                    AND   PAB_CODIGO_PROD  <= :WS-CONSEC-FINT
+058500         END-EXEC
+058600     MOVE SQLCODE                      TO DB2-RETURN-CDE
+058700*
+058800     IF DB2-OK
+058900        CONTINUE
+059000     ELSE
+059100        IF DB2-NOTFND
+059200           MOVE '10'                   TO PB0-CODRET
+059300           MOVE 'NO EXIS'              TO PB0-COMPERR
+059400           MOVE '1'                    TO SW-ERROR-STATUS
+059500           PERFORM 3-FINAL
+059600        ELSE
+059700           MOVE '99'                   TO PB0-CODRET
+059800           MOVE 'UGDTPAB'              TO PB0-COMPERR
+059900           MOVE SQLCODE                TO PB0-SQLCODE
+060000           MOVE '1'                    TO SW-ERROR-STATUS
+060100           PERFORM 3-FINAL
+060200        END-IF
+060300     END-IF.
+060400*
+060500******************************************************************
+060600*                      215-ACTUALIZAR-UGDTPAB                    *
+060700******************************************************************
+060800 215-ACTUALIZAR-UGDTPAB.
+060900*
+061000     MOVE PB0-NUMCLIEN              TO PAB-NUMCLIEN
+061100     MOVE PB0-ESTINI                TO PAB-ESTADO-CAMP
+061200     IF PB0-LINCRE < 10
+061300        MOVE 00                     TO WS-CONSEC-INI
+061400     END-IF
+061500     IF PB0-LINCRE > 09 AND < 20
+061600        MOVE 10                     TO WS-CONSEC-INI
+061700     END-IF
+061800     IF PB0-LINCRE > 19 AND < 30
+061900        MOVE 20                     TO WS-CONSEC-INI
+062000     END-IF
+062100     IF PB0-LINCRE > 29 AND < 40
+062200        MOVE 30                     TO WS-CONSEC-INI
+062300     END-IF
+062400     IF PB0-LINCRE = 40 OR 60 OR 70 OR 80 OR 90 OR 99
+      *COL04-I
+           OR CON-81 OR CON-83 OR CON-91 OR CON-98
+      *COL04-F
+062500        MOVE PB0-LINCRE             TO WS-CONSEC-INI
+062600        MOVE PB0-LINCRE             TO WS-CONSEC-FIN
+062700     END-IF
+062800     IF PB0-LINCRE > 49 AND < 60
+062900        MOVE 50                     TO WS-CONSEC-INI
+063000     END-IF
+063100*
+063200     MOVE PB0-LINCRE                TO WS-CONSEC-FIN
+063300     MOVE PB0-ENTIOFI               TO PAB-ENTIOFI
+063400     MOVE PB0-CUENTA                TO PAB-CUENTA
+063500     MOVE PB0-ENTIOFI(1:4)          TO PAB-CENTRO-UMO
+063600     MOVE PB0-LINCRE                TO WS-CONSEC-FIN
+063700     MOVE 'UR8CPAB0'                TO PAB-USERID-UMO
+063800     MOVE 'PAB0'                    TO PAB-NETNAME-UMO
+063900
+064000          EXEC SQL
+064100             UPDATE UGDTPAB
+064200                SET PAB_ENTIOFI     = :PAB-ENTIOFI     ,
+064300                    PAB_CUENTA      = :PAB-CUENTA
+064400             WHERE  PAB_NUMCLIEN    = :PAB-NUMCLIEN
+      *COL10-I
+064500*             AND  (PAB_CODIGO_PROD = :WS-CONSEC-INIT
+064600*             OR    PAB_CODIGO_PROD = :WS-CONSEC-FINT)
+064700*             AND   PAB_ESTADO_CAMP = :PB0-ESTINI
+064710*             AND   PAB_CODIGO_CAMP = :PB0-CODIGO-CAMP
+                    AND   PAB_CODIGO_CAMP = :PB0-CODIGO-CAMP
+                    AND   PAB_ESTADO_CAMP = :PB0-ESTINI
+                    AND  (PAB_CODIGO_PROD = :WS-CONSEC-INIT
+                    OR    PAB_CODIGO_PROD = :WS-CONSEC-FINT)
+      *COL10-I
+064800         END-EXEC
+064900
+065000     MOVE SQLCODE                      TO DB2-RETURN-CDE
+065100     IF DB2-OK
+065200        CONTINUE
+065300     ELSE
+065400        IF DB2-NOTFND
+065500           MOVE '10'                   TO PB0-CODRET
+065600           MOVE 'NO EXIS'              TO PB0-COMPERR
+065700           MOVE '1'                    TO SW-ERROR-STATUS
+065800           PERFORM 3-FINAL
+065900        ELSE
+066000           MOVE '99'                   TO PB0-CODRET
+066100           MOVE 'UGDTPAB'              TO PB0-COMPERR
+066200           MOVE SQLCODE                TO PB0-SQLCODE
+066300           MOVE '1'                    TO SW-ERROR-STATUS
+066400           PERFORM 3-FINAL
+066500        END-IF
+066600     END-IF.
+066700*
+066800******************************************************************
+066900*                      211-1-MOVER-SALIDA.                       *
+067000******************************************************************
+067100 211-1-MOVER-SALIDA.
+067200
+067300      MOVE PAB-CODIGO-CAMP             TO PB0-CODIGO-CAMP
+067400      MOVE PAB-TIPO-CAMP               TO PB0-TIPO-CAMP
+067500      MOVE PAB-FECHA-PROC              TO PB0-FECHA-PROC
+067600      MOVE PAB-PROB-MORA               TO PB0-PROB-MORA
+067700      MOVE PAB-INGRESOS-CLI            TO PB0-INGRESOS-CLI
+067800      MOVE PAB-GASTOS-CLI              TO PB0-GASTOS-CLI
+067900      MOVE PAB-VLR-VIVCOMP             TO PB0-VLR-VIVCOMP
+068000      MOVE PAB-LIM-CUPOREF             TO PB0-LIM-CUPOREF
+068100      MOVE PAB-PLAZO                   TO PB0-PLAZO
+068200      MOVE PAB-LIM-MINIMO              TO PB0-LIM-MINIMO
+068300      MOVE PAB-LIM-MAXIMO              TO PB0-LIM-MAXIMO
+068400      MOVE PAB-FECHA-INI               TO PB0-FECHA-INI
+      *@COL03-I
+068500*     MOVE PAB-FECHA-FIN               TO PB0-FECHA-FIN.
+            MOVE PAB-FECHA-FIN               TO PB0-FECHA-FIN
+            MOVE PAB-IND-RET-PABR            TO PB0-IND-RET-PABR
+            MOVE PAB-COD-RET-PABR            TO PB0-COD-RET-PABR.
+      *
+      ******************************************************************
+      *                        220-CONSULTAR-UGDTPAB                   *
+      ******************************************************************
+       220-CONSULTAR-UGDTPAB.
+      *
+           INITIALIZE UGTCPAB
+           MOVE PB0-NUMCLIEN(1:8)          TO WS-NUMCLIRET
+           MOVE WS-NUMCLIRET               TO PAB-NUMCLIEN
+           MOVE 'RT'                       TO PAB-IND-RET-PABR
+           MOVE 'VS'                       TO PAB-ESTADO-CAMP
+      *
+           EXEC SQL
+              SELECT PAB_FECHA_INI,
+                     PAB_FECHA_FIN
+                INTO :PAB-FECHA-INI,
+                     :PAB-FECHA-FIN
+                FROM UGDTPAB
+      *COL10-I
+      *        WHERE PAB_ESTADO_CAMP  = :PAB-ESTADO-CAMP
+      *         AND  PAB_NUMCLIEN     = :PAB-NUMCLIEN
+               WHERE PAB_NUMCLIEN     = :PAB-NUMCLIEN
+                AND  PAB_ESTADO_CAMP  = :PAB-ESTADO-CAMP
+      *COL10-F
+                AND  PAB_IND_RET_PABR = :PAB-IND-RET-PABR
+               ORDER BY PAB_TIMEST_UMO DESC
+               FETCH FIRST ROW ONLY
+           END-EXEC
+      *
+           MOVE SQLCODE                      TO DB2-RETURN-CDE
+      *
+           IF DB2-OK
+              MOVE PAB-FECHA-INI             TO PB0-FECHA-INI
+              MOVE PAB-FECHA-FIN             TO PB0-FECHA-FIN
+           ELSE
+              IF DB2-NOTFND
+                 MOVE SPACES                 TO PB0-FECHA-INI
+                 MOVE SPACES                 TO PB0-FECHA-FIN
+                 MOVE '10'                   TO PB0-CODRET
+                 MOVE 'NO EXIS'              TO PB0-COMPERR
+                 MOVE '1'                    TO SW-ERROR-STATUS
+              ELSE
+                 MOVE '99'                   TO PB0-CODRET
+                 MOVE 'UGDTPAB'              TO PB0-COMPERR
+                 MOVE SQLCODE                TO PB0-SQLCODE
+                 MOVE '1'                    TO SW-ERROR-STATUS
+                 PERFORM 3-FINAL
+              END-IF
+           END-IF.
+      *@COL03-F
+      *COL07-I
+      ******************************************************************
+      *                     230-BAJA-OFERTAS-AC                        *
+      ******************************************************************
+       230-BAJA-OFERTAS-AC.
+           MOVE SPACES                       TO WS-RETANQUEO
+           PERFORM 240-CONSULTA-CONSUMO
+           IF SI-OFERTA
+              PERFORM 250-UPDATE-ESTADO
+           END-IF
+           MOVE 'RT'                         TO WS-IND-RET-PABR
+           MOVE '02000'                      TO WS-COD-RET-PABR
+           PERFORM 240-CONSULTA-CONSUMO
+           IF SI-OFERTA
+              PERFORM 250-UPDATE-ESTADO
+           END-IF.
+      *
+      *COL07-F
+068600*
+068700******************************************************************
+068800*                              3-FINAL                           *
+068900******************************************************************
+069000 3-FINAL.
+069100*
+069200      IF NO-ERROR
+069300         MOVE '00'                     TO PB0-CODRET
+069400         MOVE SPACES                   TO PB0-COMPERR
+069900*@COL05-I
+014800         IF PB0-OPCION NOT = '2' OR (PB0-OPCION = '2' AND
+                  (PB0-FECACT = SPACES OR LOW-VALUES))
+069500            MOVE SPACES                TO PB0-ERROR-COMP
+               END-IF
+069900*@COL05-F
+069600         MOVE ZEROS                    TO PB0-SQLCODE
+069700      END-IF
+069800      GOBACK.
+069900*@COL05-I
+      ******************************************************************
+      *                       211CO-BUSCAR-UGDTT37                     *
+      *----------------------------------------------------------------*
+      *  SE BUSCA EN LA TABLA DE PARAMETROS DE PRESTAMOS(UGDTT37) EL   *
+      *  REGISTRO DESEADO.                                             *
+      *                                                                *
+      ******************************************************************
+       211CO-BUSCAR-UGDTT37.
+      *
+           INITIALIZE                        UGTCT37
+                                             SW-NUM-DIAS
+           MOVE '9090'                       TO T37-SECCION
+           MOVE 'NDIAS'                      TO T37-ELEMENTO
+           EXEC SQL
+               SELECT SECCION ,
+                      ELEMENTO,
+                      RESTO
+                 INTO
+                      :T37-SECCION ,
+                      :T37-ELEMENTO,
+                      :T37-RESTO
+                  FROM UGDTT37
+                 WHERE SECCION    = :T37-SECCION
+                   AND ELEMENTO   = :T37-ELEMENTO
+           END-EXEC
+      *
+           MOVE SQLCODE                      TO DB2-RETURN-CDE
+      *
+           IF DB2-OK
+              MOVE T37-RESTO(1:2)            TO SW-NUM-DIAS
+           ELSE
+              IF DB2-NOTFND
+033410           MOVE '10'                   TO PB0-CODRET
+033420           MOVE 'UGDTT37'              TO PB0-COMPERR
+033430           MOVE SQLCODE                TO PB0-SQLCODE
+033440           MOVE '1'                    TO SW-ERROR-STATUS
+033450           PERFORM 3-FINAL
+              ELSE
+033600           MOVE '99'                   TO PB0-CODRET
+033700           MOVE 'UGDTT37'              TO PB0-COMPERR
+033800           MOVE SQLCODE                TO PB0-SQLCODE
+033900           MOVE '1'                    TO SW-ERROR-STATUS
+034000           PERFORM 3-FINAL
+              END-IF
+           END-IF.
+      *
+      ******************************************************************
+      *                       SUMAR-DIAS
+      ******************************************************************
+       201001-SUMAR-DIAS.
+
+           INITIALIZE TCWC1750
+
+           MOVE PAB-FECHA-FIN(9:2)  TO W175-FHGRE1(1:2)
+           MOVE PAB-FECHA-FIN(6:2)  TO W175-FHGRE1(3:2)
+           MOVE PAB-FECHA-FIN(1:4)  TO W175-FHGRE1(5:4)
+           MOVE 2                   TO W175-CDOPCIO
+           MOVE 'NA'                TO W175-TPTRAT
+           MOVE SW-NUM-DIAS         TO W175-FACTOR
+
+           CALL BBVA-TC8C1220 USING TCWC1750
+
+           IF W175-CDRETORN NOT = '00'
+033600        MOVE '90'                   TO PB0-CODRET
+033420        MOVE 'TC8C1220'             TO PB0-COMPERR
+033420        MOVE W175-CDRETORN          TO PB0-COMPERR(1:2)
+              MOVE '1'                    TO SW-ERROR-STATUS
+              PERFORM 3-FINAL
+           ELSE
+              MOVE W175-FHGREG(5:4) TO WS-ANO-LIM
+              MOVE W175-FHGREG(3:2) TO WS-MES-LIM
+              MOVE W175-FHGREG(1:2) TO WS-DIA-LIM
+              MOVE '-'              TO WS-FECHA-LIM(5:1)
+              MOVE '-'              TO WS-FECHA-LIM(8:1)
+           END-IF.
+      *@COL05-F
+      *@COL05-I
+      ******************************************************************
+      *                        212-2-CONSULTAR-UGDTPAB2                *
+      ******************************************************************
+       212-2-CONSULTAR-UGDTPAB2.
+      *
+           INITIALIZE UGTCPAB
+           MOVE LOG-CARANT(1:8)              TO PAB-NUMCLIEN
+                                                PB0-NUMCLIEN
+           MOVE LOG-COLUMNA(1:2)             TO PAB-CODIGO-PROD
+                                                PB0-LINCRE
+           MOVE LOG-CARNUE(1:12)             TO PAB-CODIGO-CAMP
+           MOVE LOG-ENTIOFI                  TO PAB-ENTIOFI
+                                                PB0-ENTIOFI
+           MOVE LOG-CUENTA                   TO PAB-CUENTA
+                                                PB0-CUENTA
+      *
+              EXEC SQL
+                  SELECT  PAB_CODIGO_CAMP ,
+                          PAB_TIPO_CAMP   ,
+                          PAB_FECHA_PROC  ,
+                          PAB_PROB_MORA   ,
+                          PAB_INGRESOS_CLI,
+                          PAB_GASTOS_CLI  ,
+                          PAB_VLR_VIVCOMP ,
+                          PAB_LIM_CUPOREF ,
+                          PAB_PLAZO       ,
+                          PAB_LIM_MINIMO  ,
+                          PAB_LIM_MAXIMO  ,
+                          PAB_FECHA_INI   ,
+                          PAB_FECHA_FIN   ,
+                          PAB_IND_RET_PABR,
+                          PAB_COD_RET_PABR
+                    INTO :PAB-CODIGO-CAMP ,
+                         :PAB-TIPO-CAMP   ,
+                         :PAB-FECHA-PROC  ,
+                         :PAB-PROB-MORA   ,
+                         :PAB-INGRESOS-CLI,
+                         :PAB-GASTOS-CLI  ,
+                         :PAB-VLR-VIVCOMP ,
+                         :PAB-LIM-CUPOREF ,
+                         :PAB-PLAZO       ,
+                         :PAB-LIM-MINIMO  ,
+                         :PAB-LIM-MAXIMO  ,
+                         :PAB-FECHA-INI   ,
+                         :PAB-FECHA-FIN   ,
+                         :PAB-IND-RET-PABR,
+                         :PAB-COD-RET-PABR
+                     FROM UGDTPAB
+                     WHERE PAB_NUMCLIEN    = :PAB-NUMCLIEN
+                      AND  PAB_CODIGO_PROD = :PAB-CODIGO-PROD
+                      AND  PAB_ESTADO_CAMP =  'CV'
+                      AND  PAB_CODIGO_CAMP = :PAB-CODIGO-CAMP
+                      AND  PAB_ENTIOFI     = :PAB-ENTIOFI
+                      AND  PAB_CUENTA      = :PAB-CUENTA
+                 END-EXEC
+           MOVE SQLCODE                      TO DB2-RETURN-CDE
+           IF DB2-OK
+              MOVE SPACES                    TO PB0-ERROR-COMP
+              IF PAB-FECHA-FIN < PB0-FECACT
+                 PERFORM 211CO-BUSCAR-UGDTT37
+                 PERFORM 201001-SUMAR-DIAS
+                 IF PB0-FECACT > WS-FECHA-LIM
+                    MOVE '20'             TO PB0-ERROR-COMP
+                    PERFORM 211-1-MOVER-SALIDA
+                 ELSE
+                    MOVE '10'                TO PB0-CODRET
+                    MOVE 'NO EXIS'           TO PB0-COMPERR
+                    MOVE '1'                 TO SW-ERROR-STATUS
+                    PERFORM 3-FINAL
+                 END-IF
+              ELSE
+                 MOVE '10'                   TO PB0-CODRET
+                 MOVE 'NO EXIS'              TO PB0-COMPERR
+                 MOVE '1'                    TO SW-ERROR-STATUS
+                 PERFORM 3-FINAL
+              END-IF
+           ELSE
+              IF DB2-NOTFND
+                 MOVE '10'                   TO PB0-CODRET
+                 MOVE 'NO EXIS'              TO PB0-COMPERR
+                 MOVE '1'                    TO SW-ERROR-STATUS
+                 PERFORM 3-FINAL
+              ELSE
+                 MOVE '99'                   TO PB0-CODRET
+                 MOVE 'UGDTPAB'              TO PB0-COMPERR
+                 MOVE SQLCODE                TO PB0-SQLCODE
+                 MOVE '1'                    TO SW-ERROR-STATUS
+                 PERFORM 3-FINAL
+              END-IF
+           END-IF.
+
+      *@COL05-F
+      *COL07-I
+      ******************************************************************
+      *                     240-CONSULTA-CONSUMO                       *
+      ******************************************************************
+       240-CONSULTA-CONSUMO.
+
+           MOVE PB0-NUMCLIEN                 TO PAB-NUMCLIEN
+           MOVE PB0-ESTINI                   TO PAB-ESTADO-CAMP
+           MOVE WS-RETANQUEO                 TO PAB-RETANQUEO
+      *
+           EXEC SQL
+               SELECT  PAB_NUMCLIEN     ,
+                       PAB_CODIGO_CAMP  ,
+                       PAB_ESTADO_CAMP  ,
+                       PAB_FECHA_PROC   ,
+                       PAB_CODIGO_PROD  ,
+                       PAB_TIMEST_UMO   ,
+                       PAB_IND_RET_PABR
+               INTO   :PAB-NUMCLIEN     ,
+                      :PAB-CODIGO-CAMP  ,
+                      :PAB-ESTADO-CAMP  ,
+                      :PAB-FECHA-PROC   ,
+                      :PAB-CODIGO-PROD  ,
+                      :PAB-TIMEST-UMO   ,
+                      :PAB-IND-RET-PABR
+               FROM    UGDTPAB
+               WHERE   PAB_NUMCLIEN    = :PAB-NUMCLIEN
+                 AND   PAB_ESTADO_CAMP = :PAB-ESTADO-CAMP
+                 AND   PAB_LIM_MINIMO  > 0
+                 AND   PAB_LIM_MAXIMO  > 0
+                 AND   PAB_IND_RET_PABR = :PAB-IND-RET-PABR
+                 AND   PAB_COD_RET_PABR = :PAB-COD-RET-PABR
+                 AND   PAB_CANAL_ASIG  <> ' '
+                 AND   PAB_CODIGO_PROD BETWEEN '00' AND '09'
+                 FETCH FIRST 1 ROWS ONLY
+           END-EXEC
+
+           MOVE SQLCODE                      TO DB2-RETURN-CDE
+
+           IF DB2-OK
+              SET SI-OFERTA                  TO TRUE
+           ELSE
+              IF DB2-NOTFND
+                 SET NO-OFERTA               TO TRUE
+              ELSE
+                 MOVE '99'                   TO PB0-CODRET
+                 MOVE 'UGDTPAB'              TO PB0-COMPERR
+                 MOVE SQLCODE                TO PB0-SQLCODE
+                 MOVE '1'                    TO SW-ERROR-STATUS
+                 PERFORM 3-FINAL
+              END-IF
+           END-IF.
+      *
+      ******************************************************************
+      *                      250-UPDATE-ESTADO                         *
+      ******************************************************************
+       250-UPDATE-ESTADO.
+      *
+           MOVE 'UR8CPAB0'                TO PAB-USERID-UMO
+           MOVE 'PAB0'                    TO PAB-NETNAME-UMO
+      *
+           EXEC SQL
+              UPDATE UGDTPAB
+                 SET PAB_ESTADO_CAMP = :PB0-ESTFIN      ,
+                     PAB_USERID_UMO  = :PAB-USERID-UMO  ,
+                     PAB_NETNAME_UMO = :PAB-NETNAME-UMO ,
+                     PAB_TIMEST_UMO  =  CURRENT TIMESTAMP
+
+              WHERE  PAB_NUMCLIEN     =  :PAB-NUMCLIEN
+      *COL10-I
+      *        AND   PAB_ESTADO_CAMP  =  :PB0-ESTINI
+      *        AND   PAB_CODIGO_CAMP  =  :PAB-CODIGO-CAMP
+               AND   PAB_CODIGO_CAMP  =  :PAB-CODIGO-CAMP
+               AND   PAB_ESTADO_CAMP  =  :PB0-ESTINI
+      *COL10-F
+               AND   PAB_IND_RET_PABR =  :PAB-IND-RET-PABR
+               AND   PAB_COD_RET_PABR =  :PAB-COD-RET-PABR
+           END-EXEC
+      *
+           MOVE SQLCODE                      TO DB2-RETURN-CDE
+      *
+           IF DB2-OK
+              CONTINUE
+           ELSE
+              IF DB2-NOTFND
+                 MOVE '10'                   TO PB0-CODRET
+                 MOVE 'NO EXIS'              TO PB0-COMPERR
+                 MOVE '1'                    TO SW-ERROR-STATUS
+                 PERFORM 3-FINAL
+              ELSE
+                 MOVE '99'                   TO PB0-CODRET
+                 MOVE 'UGDTPAB'              TO PB0-COMPERR
+                 MOVE SQLCODE                TO PB0-SQLCODE
+                 MOVE '1'                    TO SW-ERROR-STATUS
+                 PERFORM 3-FINAL
+              END-IF
+           END-IF.
+      *COL07-F
