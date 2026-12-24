@@ -1,0 +1,379 @@
+      *_____________________ INICIO PROGRAMA __________________________*
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. UG9C0RVE.
+       AUTHOR. BBVA(JUAN SALAZAR,FABIAN GONZALEZ).
+       DATE-WRITTEN. 28/02/2023.
+      *________________________________________________________________*
+      *                     DESCRIPCION DEL PROCESO                    *
+      *                                                                *
+      *   RUTINA DE ACCESO A LA TABLA UGDTRVE                          *
+      *                                                                *
+      * FEATURE....: COLWSMANTE-184                                    *
+      * ENABLER....: N/A                                               *
+      * HUQA.......: COLWSMANTE-334                                    *
+      *                                                                *
+      *________________________________________________________________*
+      *   OPCION                                                       *
+      *   S1           CONSULTA REGISTRO                               *
+      *   I1           INSERTA REGISTRO                                *
+      *   U1           ACTUALIZA REGISTRO                              *
+      *   D1           ELIMINACION REGISTRO                            *
+      *________________________________________________________________*
+      *                    LOG DE MODIFICACIONES                       *
+      *________________________________________________________________*
+      *  AUTOR   FECHA  PETICION             DESCRIPCION               *
+      * _______ _______ _________ ___________________________________  *
+      *                                                                *
+      *________________________________________________________________*
+      *                     ENVIRONMENT DIVISION                       *
+      *________________________________________________________________*
+       ENVIRONMENT DIVISION.
+       CONFIGURATION SECTION.
+       SOURCE-COMPUTER. IBM-3090.
+       OBJECT-COMPUTER. IBM-3090.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+      *________________________________________________________________*
+      *                       DATA DIVISION                            *
+      *________________________________________________________________*
+       DATA DIVISION.
+       FILE SECTION.
+       WORKING-STORAGE SECTION.
+      *________________________________________________________________*
+      *                             DCL'S                              *
+      *________________________________________________________________*
+
+      * INCLUDE DEL SQLCA *
+           EXEC SQL
+                INCLUDE SQLCA
+           END-EXEC.
+
+      * AREA DE LA TABLA DB2 UGDTRVE *
+           EXEC SQL
+                INCLUDE UGTCRVE
+           END-EXEC.
+
+           EXEC SQL
+                INCLUDE UGGTRVE
+           END-EXEC.
+
+      *________________________________________________________________*
+      *                          SWITCHES                              *
+      *________________________________________________________________*
+       01 WSS-SWITCHES.
+
+          05 WSS-RETURN-CDE                PIC S9(9) VALUE ZEROS.
+             88 WSS-OK                               VALUE +0.
+             88 WSS-NOTFND                           VALUE +100.
+             88 WSS-DUPREC                           VALUES -803, -811.
+             88 WSS-NOTOK                            VALUE +999.
+
+      *________________________________________________________________*
+      *                        WSV-VARIABLES                           *
+      *________________________________________________________________*
+      *01 WSV-VARIABLES.
+
+      *________________________________________________________________*
+      *                      WSC-CONSTANTES                            *
+      *________________________________________________________________*
+       01 WSC-CONSTANTES.
+          05 WSC-OPCION-S1                 PIC X(02) VALUE 'S1'.
+          05 WSC-OPCION-I1                 PIC X(02) VALUE 'I1'.
+          05 WSC-OPCION-U1                 PIC X(02) VALUE 'U1'.
+          05 WSC-OPCION-D1                 PIC X(02) VALUE 'D1'.
+          05 WSC-UG9C0RVE                  PIC X(08) VALUE 'UG9C0RVE'.
+
+      *________________________________________________________________*
+      *                         MENSAJES                               *
+      *________________________________________________________________*
+       01 MENSAJES-ERROR.
+          05 CON-ERR-NOTFOUND              PIC X(100) VALUE
+                             'REGISTRO INEXISTENTE'.
+
+
+      *________________________________________________________________*
+      *                            COPYS                               *
+      *________________________________________________________________*
+
+
+      *________________________________________________________________*
+      *                       LINKAGE SECTION                          *
+      *________________________________________________________________*
+       LINKAGE SECTION.
+         COPY UGWC3RVE.
+
+      *________________________________________________________________*
+      *           P R O C E D U R E   D I V I S I O N                  *
+      *________________________________________________________________*
+       PROCEDURE DIVISION USING UGWC3RVE.
+
+           PERFORM 100000-INICIO
+           PERFORM 200000-PROCESO
+           PERFORM 300000-FINAL.
+
+      *________________________________________________________________*
+      *                        100000-INICIO                           *
+      *    REALIZA EL PROCESO DE INICIO DE LAS VARIBLES DE PROCESO     *
+      *________________________________________________________________*
+       100000-INICIO.
+
+           INITIALIZE UGTCRVE.
+
+      *________________________________________________________________*
+      *              200000-PROCESO                                    *
+      *________________________________________________________________*
+       200000-PROCESO.
+
+           EVALUATE 0RVE-OPCION
+               WHEN WSC-OPCION-S1
+                    PERFORM 2000S1-CONSULTA
+               WHEN WSC-OPCION-I1
+                    PERFORM 2000I1-INSERTA
+               WHEN WSC-OPCION-U1
+                    PERFORM 2000U1-ACTUALIZA
+               WHEN WSC-OPCION-D1
+                    PERFORM 2000D1-ELIMINA
+               WHEN OTHER
+                    MOVE '10'              TO 0RVE-RETORNO
+                    MOVE 'OPCION INVALIDA' TO 0RVE-DESCERROR
+                    MOVE 'UGDTRVE'         TO 0RVE-TABLA
+                    MOVE ZEROS             TO 0RVE-SQL
+           END-EVALUATE.
+
+      *________________________________________________________________*
+      *                    CONSULTA-UGDTRVE                            *
+      *________________________________________________________________*
+       2000S1-CONSULTA.
+
+           INITIALIZE UGTCRVE
+
+           MOVE 0RVE-UGTCRVE               TO UGTCRVE
+
+           EXEC SQL
+               SELECT
+                      RVE_ENTIOFI,
+                      RVE_CUENTA,
+                      RVE_GAMA_VEH,
+                      RVE_DSC_GAMA_VEH,
+                      RVE_TIPO_VEH,
+                      RVE_DSC_TIPO_VEH,
+                      RVE_ESTADO_VEH,
+                      RVE_DSC_ESTD_VEH,
+                      RVE_USERID_UMO,
+                      RVE_NETNAME_UMO,
+                      RVE_PRGRM_UMO,
+                      RVE_TIMEST_UMO
+                 INTO
+                      :RVE-ENTIOFI,
+                      :RVE-CUENTA,
+                      :RVE-GAMA-VEH,
+                      :RVE-DSC-GAMA-VEH,
+                      :RVE-TIPO-VEH,
+                      :RVE-DSC-TIPO-VEH,
+                      :RVE-ESTADO-VEH,
+                      :RVE-DSC-ESTD-VEH,
+                      :RVE-USERID-UMO,
+                      :RVE-NETNAME-UMO,
+                      :RVE-PRGRM-UMO,
+                      :RVE-TIMEST-UMO
+                 FROM UGDTRVE
+                WHERE RVE_CUENTA = :RVE-CUENTA
+                  AND RVE_ENTIOFI = :RVE-ENTIOFI
+           END-EXEC.
+
+           MOVE SQLCODE                    TO WSS-RETURN-CDE
+
+           EVALUATE TRUE
+               WHEN WSS-OK
+                    INITIALIZE 0RVE-SALIDA
+                    MOVE UGTCRVE           TO 0RVE-UGTCRVE
+               WHEN WSS-NOTFND
+                    MOVE '10'              TO 0RVE-RETORNO
+                    MOVE 'ERROR DB2      ' TO 0RVE-DESCERROR
+                    MOVE 'UGDTRVE'         TO 0RVE-TABLA
+                    MOVE SQLCODE           TO 0RVE-SQL
+               WHEN WSS-DUPREC
+                    MOVE '20'              TO 0RVE-RETORNO
+                    MOVE 'ERROR DB2      ' TO 0RVE-DESCERROR
+                    MOVE 'UGDTRVE'         TO 0RVE-TABLA
+                    MOVE SQLCODE           TO 0RVE-SQL
+               WHEN WSS-NOTOK
+                    MOVE '30'              TO 0RVE-RETORNO
+                    MOVE 'ERROR DB2      ' TO 0RVE-DESCERROR
+                    MOVE 'UGDTRVE'         TO 0RVE-TABLA
+                    MOVE SQLCODE           TO 0RVE-SQL
+               WHEN OTHER
+                    MOVE '90'              TO 0RVE-RETORNO
+                    MOVE 'ERROR DB2      ' TO 0RVE-DESCERROR
+                    MOVE 'UGDTRVE'         TO 0RVE-TABLA
+                    MOVE SQLCODE           TO 0RVE-SQL
+           END-EVALUATE.
+
+      *________________________________________________________________*
+      *                    INSERTA-UGDTRVE                            *
+      *________________________________________________________________*
+       2000I1-INSERTA.
+
+           INITIALIZE UGTCRVE
+
+           MOVE 0RVE-UGTCRVE               TO UGTCRVE
+
+           EXEC SQL
+               INSERT INTO UGDTRVE
+                 ( RVE_ENTIOFI,
+                   RVE_CUENTA,
+                   RVE_GAMA_VEH,
+                   RVE_DSC_GAMA_VEH,
+                   RVE_TIPO_VEH,
+                   RVE_DSC_TIPO_VEH,
+                   RVE_ESTADO_VEH,
+                   RVE_DSC_ESTD_VEH,
+                   RVE_USERID_UMO,
+                   RVE_NETNAME_UMO,
+                   RVE_PRGRM_UMO,
+                   RVE_TIMEST_UMO)
+               VALUES
+                 (:RVE-ENTIOFI,
+                  :RVE-CUENTA,
+                  :RVE-GAMA-VEH,
+                  :RVE-DSC-GAMA-VEH,
+                  :RVE-TIPO-VEH,
+                  :RVE-DSC-TIPO-VEH,
+                  :RVE-ESTADO-VEH,
+                  :RVE-DSC-ESTD-VEH,
+                  :RVE-USERID-UMO,
+                  :RVE-NETNAME-UMO,
+                  :RVE-PRGRM-UMO,
+                  :RVE-TIMEST-UMO)
+           END-EXEC.
+
+           MOVE SQLCODE                    TO WSS-RETURN-CDE
+
+           EVALUATE TRUE
+               WHEN WSS-OK
+                    INITIALIZE 0RVE-SALIDA
+               WHEN WSS-NOTFND
+                    MOVE '10'              TO 0RVE-RETORNO
+                    MOVE 'ERROR DB2      ' TO 0RVE-DESCERROR
+                    MOVE 'UGDTRVE'         TO 0RVE-TABLA
+                    MOVE SQLCODE           TO 0RVE-SQL
+               WHEN WSS-DUPREC
+                    MOVE '20'              TO 0RVE-RETORNO
+                    MOVE 'ERROR DB2      ' TO 0RVE-DESCERROR
+                    MOVE 'UGDTRVE'         TO 0RVE-TABLA
+                    MOVE SQLCODE           TO 0RVE-SQL
+               WHEN WSS-NOTOK
+                    MOVE '30'              TO 0RVE-RETORNO
+                    MOVE 'ERROR DB2      ' TO 0RVE-DESCERROR
+                    MOVE 'UGDTRVE'         TO 0RVE-TABLA
+                    MOVE SQLCODE           TO 0RVE-SQL
+               WHEN OTHER
+                    MOVE '90'              TO 0RVE-RETORNO
+                    MOVE 'ERROR DB2      ' TO 0RVE-DESCERROR
+                    MOVE 'UGDTRVE'         TO 0RVE-TABLA
+                    MOVE SQLCODE           TO 0RVE-SQL
+           END-EVALUATE.
+
+      *________________________________________________________________*
+      *                  ACTUALIZA-UGDTRVE                            *
+      *________________________________________________________________*
+       2000U1-ACTUALIZA.
+
+           INITIALIZE UGTCRVE
+
+           MOVE 0RVE-UGTCRVE               TO UGTCRVE
+
+           EXEC SQL
+               UPDATE UGDTRVE
+                  SET RVE_GAMA_VEH = :RVE-GAMA-VEH,
+                      RVE_DSC_GAMA_VEH = :RVE-DSC-GAMA-VEH,
+                      RVE_TIPO_VEH = :RVE-TIPO-VEH,
+                      RVE_DSC_TIPO_VEH = :RVE-DSC-TIPO-VEH,
+                      RVE_ESTADO_VEH = :RVE-ESTADO-VEH,
+                      RVE_DSC_ESTD_VEH = :RVE-DSC-ESTD-VEH,
+                      RVE_USERID_UMO = :RVE-USERID-UMO,
+                      RVE_NETNAME_UMO = :RVE-NETNAME-UMO,
+                      RVE_PRGRM_UMO = :RVE-PRGRM-UMO,
+                      RVE_TIMEST_UMO = :RVE-TIMEST-UMO
+                WHERE RVE_CUENTA = :RVE-CUENTA
+                  AND RVE_ENTIOFI = :RVE-ENTIOFI
+           END-EXEC.
+
+           MOVE SQLCODE                    TO WSS-RETURN-CDE
+
+           EVALUATE TRUE
+               WHEN WSS-OK
+                    INITIALIZE 0RVE-SALIDA
+               WHEN WSS-NOTFND
+                    MOVE '10'              TO 0RVE-RETORNO
+                    MOVE 'ERROR DB2      ' TO 0RVE-DESCERROR
+                    MOVE 'UGDTRVE'         TO 0RVE-TABLA
+                    MOVE SQLCODE           TO 0RVE-SQL
+               WHEN WSS-DUPREC
+                    MOVE '20'              TO 0RVE-RETORNO
+                    MOVE 'ERROR DB2      ' TO 0RVE-DESCERROR
+                    MOVE 'UGDTRVE'         TO 0RVE-TABLA
+                    MOVE SQLCODE           TO 0RVE-SQL
+               WHEN WSS-NOTOK
+                    MOVE '30'              TO 0RVE-RETORNO
+                    MOVE 'ERROR DB2      ' TO 0RVE-DESCERROR
+                    MOVE 'UGDTRVE'         TO 0RVE-TABLA
+                    MOVE SQLCODE           TO 0RVE-SQL
+               WHEN OTHER
+                    MOVE '90'              TO 0RVE-RETORNO
+                    MOVE 'ERROR DB2      ' TO 0RVE-DESCERROR
+                    MOVE 'UGDTRVE'         TO 0RVE-TABLA
+                    MOVE SQLCODE           TO 0RVE-SQL
+           END-EVALUATE.
+
+      *________________________________________________________________*
+      *                    ELIMINA-UGDTRVE                            *
+      *________________________________________________________________*
+       2000D1-ELIMINA.
+
+           INITIALIZE UGTCRVE
+
+           MOVE 0RVE-UGTCRVE               TO UGTCRVE
+
+           EXEC SQL
+               DELETE FROM UGDTRVE
+                WHERE RVE_CUENTA = :RVE-CUENTA
+                  AND RVE_ENTIOFI = :RVE-ENTIOFI
+           END-EXEC.
+
+           MOVE SQLCODE                    TO WSS-RETURN-CDE
+
+           EVALUATE TRUE
+               WHEN WSS-OK
+                    INITIALIZE 0RVE-SALIDA
+               WHEN WSS-NOTFND
+                    MOVE '10'              TO 0RVE-RETORNO
+                    MOVE 'ERROR DB2      ' TO 0RVE-DESCERROR
+                    MOVE 'UGDTRVE'         TO 0RVE-TABLA
+                    MOVE SQLCODE           TO 0RVE-SQL
+               WHEN WSS-DUPREC
+                    MOVE '20'              TO 0RVE-RETORNO
+                    MOVE 'ERROR DB2      ' TO 0RVE-DESCERROR
+                    MOVE 'UGDTRVE'         TO 0RVE-TABLA
+                    MOVE SQLCODE           TO 0RVE-SQL
+               WHEN WSS-NOTOK
+                    MOVE '30'              TO 0RVE-RETORNO
+                    MOVE 'ERROR DB2      ' TO 0RVE-DESCERROR
+                    MOVE 'UGDTRVE'         TO 0RVE-TABLA
+                    MOVE SQLCODE           TO 0RVE-SQL
+               WHEN OTHER
+                    MOVE '90'              TO 0RVE-RETORNO
+                    MOVE 'ERROR DB2      ' TO 0RVE-DESCERROR
+                    MOVE 'UGDTRVE'         TO 0RVE-TABLA
+                    MOVE SQLCODE           TO 0RVE-SQL
+           END-EVALUATE.
+
+      *________________________________________________________________*
+      *              300000-FINAL                                      *
+      *    REALIZAR EL PROCESO DE TERMINACION DEL PROGRAMA             *
+      *________________________________________________________________*
+       300000-FINAL.
+
+           GOBACK.
+
+      *_____________________ FIN RUTINA ______________________________*
